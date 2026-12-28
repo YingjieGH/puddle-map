@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Puddle Map · Bay Area kids' weather map</title>
+<meta name="description" content="Live map of kid-friendly places from San Francisco to Monterey Bay with live weather, air quality, tides and opening hours for each spot.">
+<meta name="theme-color" content="#ff5a3c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Puddle Map">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" integrity="sha256-YU3qCpj/P06tdPBJGPax0bm6Q1wltfwjsho5TR4+TYc=" crossorigin="">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fffaf2,#131715);--panel:light-dark(#ffffff,#1a1f1d);--ink:light-dark(#1b1f1d,#eef1ec);--mute:light-dark(#5b625e,#a6ada8);--line:light-dark(#ece4d6,#2b3330);
+--acc:#ff5a3c;--chip:light-dark(#f6f0e5,#242a27);--sky:light-dark(#eaf5fc,#15293a)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-columns:minmax(0,1fr)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.05;margin:0}
+a{color:inherit}
+[hidden]{display:none!important}
+#panel{background:var(--panel);display:flex;flex-direction:column;border-inline-end:1px solid var(--line)}
+#mapwrap{position:relative;height:62vh}
+#map{position:absolute;inset:0;background:#aad3df}
+@media(min-width:860px){body{grid-template-columns:410px minmax(0,1fr);height:100dvh;overflow:hidden}#panel{overflow:auto}#mapwrap{height:100%}}
+@media(max-width:859px){#mapwrap{order:-1}}
+.top{padding:16px 18px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.brand svg{flex:none}
+.brand h1{font-size:32px}
+.brand small{display:block;color:var(--mute);font-size:13px;margin-top:4px}
+.brand .tg{margin-inline-start:auto;box-shadow:none;border:1px solid var(--line)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--chip);border-radius:14px;padding:4px;margin-bottom:10px}
+.tabs button{border:0;background:none;border-radius:10px;min-height:40px;font-weight:800;font-size:15px}
+.tabs button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 4px rgb(0 0 0/.15)}
+.search{display:flex;align-items:center;gap:8px;background:var(--chip);border-radius:999px;padding:0 6px 0 16px;border:1px solid var(--line)}
+.search input{flex:1;border:0;background:none;font-size:16px;height:46px;outline:none}
+.search:focus-within{outline:3px solid var(--acc)}
+.x{border:0;background:none;width:44px;height:44px;border-radius:50%;color:var(--mute);font-size:22px;line-height:1}
+.jump{display:flex;gap:4px;overflow-x:auto;padding:8px 0 0;scrollbar-width:none}
+.jump button{flex:none;border:0;background:none;color:var(--mute);font-weight:800;font-size:14px;min-height:36px;padding:0 8px;border-radius:8px;text-decoration:underline;text-underline-offset:3px}
+.jump button:hover{color:var(--ink)}
+.days{display:flex;gap:8px;overflow-x:auto;padding:8px 0 4px;scrollbar-width:none}
+.day{flex:none;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:6px 10px 6px 8px;display:flex;align-items:center;gap:6px;min-height:52px;text-align:start}
+.day b{display:block;font-size:14px;line-height:1.1}.day span{font-size:13px;color:var(--mute)}
+.day[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}.day[aria-pressed=true] span{color:inherit;opacity:.8}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 4px}
+.chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:0 13px;min-height:38px;font-size:14px;font-weight:700}
+.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 18px 4px;font-size:14px;color:var(--mute)}
+.bar select{border:1px solid var(--line);background:var(--panel);border-radius:10px;height:40px;padding:0 8px;font-size:15px}
+.status{margin:10px 18px 0;padding:10px 14px;border-radius:12px;background:var(--chip);font-size:14px}
+.status:empty{display:none}
+.status button{border:0;background:var(--acc);color:#fff;border-radius:999px;padding:4px 12px;font-weight:800;margin-inline-start:6px}
+.list{list-style:none;margin:0;padding:0 10px 16px}
+.item{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;border:0;background:none;text-align:start;padding:12px 8px;border-radius:14px}
+.item:hover,.item.on{background:var(--chip)}
+.ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#fff;position:relative}
+.ic.feat::after{content:"";position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#ffc23d;border:2px solid var(--panel)}
+.ic.plain{background:var(--chip);color:var(--ink)}
+.item b{display:block;font-size:16px;line-height:1.25}
+.meta{font-size:13px;color:var(--mute)}
+.fit{display:flex;flex-direction:column;align-items:flex-end;font-size:13px;font-weight:700;gap:2px}
+.tag{border-radius:999px;padding:1px 9px;font-size:12.5px;font-weight:800;white-space:nowrap;display:inline-block}
+.great{background:light-dark(#dff3e4,#1d3a28);color:light-dark(#17683a,#8fe0aa)}
+.ok{background:light-dark(#fff1cc,#3d3214);color:light-dark(#7a5600,#ffd27a)}
+.poor,.closed{background:light-dark(#ffe2dc,#40211b);color:light-dark(#a3301b,#ff9b86)}
+.star{color:#e6a700}
+.empty{padding:16px 18px;color:var(--mute);list-style:none}
+.subh{font-size:15px;font-weight:800;padding:12px 18px 0;color:var(--mute)}
+#detail,#plan{padding:14px 18px 30px}
+.back{border:0;background:var(--chip);border-radius:999px;min-height:40px;padding:0 14px;font-weight:700;font-size:14px;margin:0 0 14px}
+.dh{display:flex;gap:14px;align-items:flex-start}
+.dh .ic{width:56px;height:56px;border-radius:16px;flex:none}
+.dh h2{font-size:30px}
+.dh p{margin:6px 0 0;color:var(--mute);font-size:14px}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.facts span{background:var(--chip);border-radius:999px;padding:3px 11px;font-size:13.5px;font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.acts a,.acts button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;background:var(--chip);border:0;color:var(--ink);font-weight:800;text-decoration:none;font-size:14px}
+.acts .pri{background:var(--ink);color:var(--panel)}
+.acts button[aria-pressed=true]{background:#ffc23d;color:#1b1f1d}
+.desc{margin:0 0 12px}
+.open{font-weight:800}
+.wx{border-radius:18px;padding:16px;background:var(--sky);margin-bottom:16px}
+.wxh{display:flex;align-items:center;gap:12px}
+.wxh .t{font-family:Fredoka,sans-serif;font-size:40px;font-weight:600;line-height:1}
+.wxh .s{font-size:14px;color:var(--mute)}
+.wxs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
+.wxs div{background:var(--panel);border-radius:12px;padding:6px 8px;font-size:12.5px;color:var(--mute)}
+.wxs b{display:block;color:var(--ink);font-size:15px;line-height:1.25}
+.chart{margin-top:8px}
+.lbl{font-size:12px;color:var(--mute);font-weight:800;margin:4px 0 2px}
+.hours,.rains,.times{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:3px}
+.hours{align-items:end;height:84px}
+.h{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:1px}
+.h b{font-size:10.5px;font-weight:800;line-height:1.2}
+.h i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:linear-gradient(#ffc23d,light-dark(#ffe3a0,#6d5a28))}
+.h.best i{background:var(--acc)}
+.rains{align-items:start;height:56px}
+.rn{display:flex;flex-direction:column;align-items:center;font-size:10.5px;font-weight:800;color:light-dark(#1f6fb0,#7cc0ff);gap:1px}
+.rn i{display:block;width:100%;min-height:2px;border-radius:2px 2px 6px 6px;background:#2b8fd6}
+.times{font-size:11px;color:var(--mute);text-align:center;white-space:nowrap}
+.dry{font-weight:800;color:light-dark(#17683a,#8fe0aa)}
+details.notes summary{cursor:pointer;font:600 20px/1.2 Fredoka,Nunito,sans-serif;margin:18px 0 8px;min-height:32px}
+.chip.s{min-height:34px;font-size:13px;padding:0 11px}
+.note{font-size:14px;margin:10px 0 0}
+.tide{border-radius:18px;padding:14px 16px;background:var(--sky);margin-bottom:16px;font-size:14px}
+.tide b{font-size:15px}
+.tide ul{margin:6px 0 0;padding-inline-start:18px}
+.sec{margin:18px 0 8px;font-size:20px}
+.pack{display:flex;flex-wrap:wrap;gap:6px}
+.pack span{border:1px dashed var(--line);border-radius:10px;padding:4px 10px;font-size:14px}
+textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 12px;font-size:16px;resize:vertical}
+.small{font-size:13px;color:var(--mute);margin:6px 0 0}
+.plan h3{font-size:18px;margin:18px 0 4px}
+.src{font-size:13px;color:var(--mute);padding:8px 18px 24px;margin:auto 0 0}
+/* map overlays */
+.float{position:absolute;z-index:500}
+.wcard{top:12px;left:12px;right:12px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.wcard>*{pointer-events:auto}
+.pill{background:var(--panel);border-radius:16px;box-shadow:0 2px 10px rgb(0 0 0/.18);padding:8px 12px;display:flex;align-items:center;gap:8px;font-size:14px}
+.pill b{font-size:15px}
+.tg{border:0;background:var(--panel);border-radius:999px;box-shadow:0 2px 10px rgb(0 0 0/.18);min-height:44px;padding:0 14px;font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px}
+.tg[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.hint{left:50%;transform:translateX(-50%);bottom:28px;background:var(--ink);color:var(--panel);border-radius:999px;padding:8px 10px 8px 18px;font-weight:700;font-size:14px;display:none;align-items:center;gap:6px;width:max-content;max-width:92%}
+.hint.on{display:flex}
+.hint .tg{min-height:34px}
+.loading{left:50%;transform:translateX(-50%);top:72px;background:var(--panel);border-radius:999px;padding:6px 14px;font-weight:800;font-size:13px;box-shadow:0 2px 10px rgb(0 0 0/.18);display:none}
+.loading.on{display:block}
+.toast{left:50%;transform:translateX(-50%);bottom:100px;background:var(--ink);color:var(--panel);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.leaflet-container{font:inherit}
+.leaflet-bar a{width:44px!important;height:44px!important;line-height:44px!important;font-size:22px!important}
+.pinw{background:none;border:0}
+.pinw svg{display:block;filter:drop-shadow(0 2px 2px rgb(0 0 0/.3));transition:transform .12s}
+.pinw.dim{opacity:.85;filter:saturate(.25)}
+.pinw.sel svg{transform:scale(1.35);transform-origin:50% 100%}
+.clu{background:none;border:0}
+.clu div{width:100%;height:100%;border-radius:50%;background:var(--panel);color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:13px;border:3px solid var(--b,#9aa3a0);box-shadow:0 1px 5px rgb(0 0 0/.3)}
+.brk{flex-basis:100%;height:0}
+.mcount{flex:0 1 auto;font-size:13px;font-weight:700;padding:5px 12px;border-radius:999px}
+@media(max-width:600px){.mcount{font-size:12px}}
+.mcount:empty{display:none}
+.radar{left:50%;transform:translateX(-50%);bottom:14px;display:none;padding:4px 12px 4px 4px;font-weight:800}
+.radar.on{display:flex}
+.radar .tg{min-height:36px;width:36px;padding:0;justify-content:center;box-shadow:none;background:var(--chip)}
+@media(max-width:600px){.radar{bottom:40px}}
+.wb{background:none;border:0}
+.wb div{display:flex;align-items:center;gap:4px;background:var(--panel);color:var(--ink);border-radius:999px;padding:2px 10px 2px 4px;box-shadow:0 1px 6px rgb(0 0 0/.25);font-weight:800;font-size:14px;white-space:nowrap;width:max-content}
+.wb small{font-weight:700;color:var(--mute);font-size:11.5px}
+.wb .smoke{color:light-dark(#a3301b,#ff9b86)}
+.homei{background:none;border:0}
+.homei div{width:18px;height:18px;border-radius:50%;background:#2b7de9;border:3px solid #fff;box-shadow:0 0 0 8px rgb(43 125 233/.2)}
+@media(prefers-color-scheme:dark){.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9)}#map{background:#1d2b33}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<aside id="panel">
+  <div class="top">
+    <div class="brand">
+      <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 41C14 31 8 25 8 17a14 14 0 0128 0c0 8-6 14-14 24z" fill="#ff5a3c"/><circle cx="22" cy="17" r="6" fill="#ffc23d"/></svg>
+      <div><h1>Puddle Map</h1><small>Kid-friendly places and live weather, SF to Monterey Bay</small></div>
+      <button class="tg" id="install" hidden>Install</button>
+    </div>
+    <div class="tabs" role="group" aria-label="View"><button data-v="list" aria-pressed="true">Explore</button><button data-v="plan" aria-pressed="false" id="plantab">My day</button></div>
+    <form class="search" id="sform" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search places, cities or addresses" aria-label="Search places, cities or addresses" autocomplete="off" enterkeyhint="search"><button type="button" class="x" id="qx" aria-label="Clear search" hidden>×</button></form>
+    <div class="jump" id="jump" role="group" aria-label="Jump to an area"></div>
+    <div class="days" id="days" role="group" aria-label="Pick a day"></div>
+    <div class="chips" id="chips" role="group" aria-label="Filters"></div>
+  </div>
+  <div id="listview">
+    <div class="status" id="status"></div>
+    <ul class="list" id="geo" aria-label="Map search results"></ul>
+    <div class="bar"><span id="count"></span><label>Sort <select id="sort"><option value="smart">Best for the weather</option><option value="near">Closest to me</option><option value="name">A to Z</option></select></label></div>
+    <ul class="list" id="list"></ul>
+  </div>
+  <div id="detail" hidden></div>
+  <div id="plan" class="plan" hidden></div>
+  <p class="src">Map and places © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Weather and air quality from <a href="https://open-meteo.com/">Open-Meteo</a> · Tides from <a href="https://tidesandcurrents.noaa.gov/">NOAA</a> · Search by <a href="https://nominatim.org/">Nominatim</a>. Hours come from OpenStreetMap and can be out of date: check before you go. Your saved places and notes stay on this device.</p>
+</aside>
+<main id="mapwrap">
+  <div id="map" aria-label="Map"></div>
+  <div class="float wcard"><div class="pill" id="wpill">Loading weather…</div><button class="tg" id="ovb" aria-pressed="true">Weather layer</button><button class="tg" id="rad" aria-pressed="false">Rain radar</button><button class="tg" id="unit" aria-label="Switch temperature units">°F</button><button class="tg" id="me" aria-pressed="false">Set my spot</button><span class="brk"></span><div class="pill mcount" id="mcount" aria-live="polite"></div></div>
+  <div class="float loading" id="loading">Finding places…</div>
+  <div class="float toast" id="toast" role="status"></div>
+  <div class="float pill radar" id="radbar"><button class="tg" id="radplay" aria-label="Pause radar"></button><span id="radtime"></span></div>
+
+  <div class="float hint" id="hint"><span id="hintt">Click the map where you are, or</span><button class="tg" id="geoloc">use my location</button></div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha256-Hk4dIpcqOSb0hZjgyvFOP+cEmDXUKKNE/tT542ZbNQg=" crossorigin=""></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(_){return d}},
+ set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(_){return false}}};
+const DAY=864e5;
+
+/* ---------- categories ---------- */
+const CAT={
+ park:{n:'Park',c:'#2f8f4e',i:'<path d="M12 3l6 9h-4l4 6H6l4-6H6z"/><path d="M12 18v3"/>'},
+ water:{n:'Beach & swim',c:'#1e88c7',i:'<path d="M3 15c3-3 6 3 9 0s6 3 9 0"/><path d="M3 9c3-3 6 3 9 0s6 3 9 0"/>'},
+ museum:{n:'Museum',c:'#7a4fd1',i:'<path d="M3 9l9-5 9 5"/><path d="M5 9v9M10 9v9M14 9v9M19 9v9M3 20h18"/>'},
+ library:{n:'Library',c:'#b5651d',i:'<path d="M4 5h6a2 2 0 012 2v13a2 2 0 00-2-2H4z"/><path d="M20 5h-6a2 2 0 00-2 2v13a2 2 0 012-2h6z"/>'},
+ play:{n:'Play',c:'#e2462a',i:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>'},
+ animals:{n:'Animals',c:'#c98100',i:'<circle cx="6.5" cy="10" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="14" cy="6" r="1.8"/><circle cx="17.5" cy="10" r="1.8"/><path d="M8 17c0-3 2-5 4-5s4 2 4 5c0 2-2 2-4 2s-4 0-4-2z"/>'}
+};
+const STAR='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z" fill="currentColor"/></svg>';
+
+/* Family favorites. Starting coordinates are approximate; on first load each one is matched
+   to its OpenStreetMap entry by name, which corrects the pin and adds hours and website. */
+const FEAT=[
+ ['Exploratorium','Exploratorium','museum',37.8017,-122.3973,'in','Hands-on science museum on Pier 15 with hundreds of exhibits to touch, build and play with.'],
+ ['California Academy of Sciences','Academy of Sciences','museum',37.7699,-122.4661,'in','Aquarium, planetarium and a four-story rainforest dome in Golden Gate Park.'],
+ ['San Francisco Zoo','San Francisco Zoo','animals',37.7330,-122.5030,'out','Zoo by Ocean Beach with a children\'s zoo, carousel and little puffer train.'],
+ ['Bay Area Discovery Museum','Bay Area Discovery','museum',37.8337,-122.4747,'mix','Indoor and outdoor play for under-tens at the foot of the Golden Gate Bridge.'],
+ ['Lawrence Hall of Science','Lawrence Hall of Science','museum',37.8789,-122.2467,'mix','Science center in the Berkeley hills with an outdoor science park and bay views.'],
+ ['Oakland Zoo','Oakland Zoo','animals',37.7509,-122.1466,'out','Zoo with a gondola ride, a family farm and a California wildlife trail.'],
+ ['CuriOdyssey','CuriOdyssey','animals',37.5899,-122.3247,'mix','Small science and wildlife center at Coyote Point with otters and hands-on exhibits.'],
+ ['Hiller Aviation Museum','Hiller','museum',37.5137,-122.2496,'in','Aircraft to climb into and flight simulators, next to San Carlos airport.'],
+ ['Fitzgerald Marine Reserve','Fitzgerald','water',37.5235,-122.5165,'out','Tide pools at Moss Beach. Go at low tide and stay on the rocks open to visitors.'],
+ ['Deer Hollow Farm','Deer Hollow','animals',37.3333,-122.0875,'out','Working farm inside Rancho San Antonio, about a 1 mile walk from the parking lot.'],
+ ['The Tech Interactive','The Tech','museum',37.3315,-121.8901,'in','Technology museum downtown with design challenges, a tinkering lab and a dome theater.'],
+ ['Children\'s Discovery Museum of San Jose','Children.?s Discovery Museum','museum',37.3268,-121.8925,'in','The big purple museum: water play, a mini town and a mammoth exhibit for little kids.'],
+ ['Happy Hollow Park & Zoo','Happy Hollow','animals',37.3255,-121.8607,'out','Small zoo and gentle rides for young children, beside Kelley Park.'],
+ ['Emma Prusch Farm Park','Prusch','animals',37.3530,-121.8535,'out','Free city farm with barn animals, an orchard and wide lawns.'],
+ ['Gilroy Gardens','Gilroy Gardens','play',37.0053,-121.6342,'out','Garden theme park with rides for younger kids. Opens seasonally.'],
+ ['Santa Cruz Beach Boardwalk','Boardwalk','play',36.9643,-122.0177,'out','Seaside amusement park with a 1911 carousel, kiddie rides and a sandy beach.'],
+ ['Natural Bridges State Beach','Natural Bridges','water',36.9513,-122.0573,'out','Beach with tide pools, and monarch butterflies in the eucalyptus grove from October to February.'],
+ ['Monterey Bay Aquarium','Monterey Bay Aquarium','animals',36.6182,-121.9019,'in','Aquarium with sea otters, a kelp forest and a splash zone for kids.'],
+ ['Dennis the Menace Playground','Dennis the Menace','play',36.5977,-121.8886,'out','Big imaginative playground by Lake El Estero in Monterey.']
+].map(([n,m,cat,lat,lon,io,d],i)=>({id:'f'+i,n,m,cat,lat,lon,io,d,feat:true,tags:{}}));
+const FREE_FEAT=new Set(['f8','f13','f16','f18']);
+const TIDEPOOL=/tide ?pool|marine reserve|natural bridges|fitzgerald/i;
+
+/* forecast points, tide stations, quick jumps */
+const WP=[['San Francisco',37.7749,-122.4194],['Oakland',37.8044,-122.2712],['San Mateo',37.563,-122.3255],['Half Moon Bay',37.4636,-122.4286],['Palo Alto',37.4419,-122.143],['Fremont',37.5485,-121.9886],['Livermore',37.6819,-121.768],['San Jose',37.3382,-121.8863],['Los Gatos',37.2358,-121.9624],['Santa Cruz',36.9741,-122.0308],['Gilroy',37.0058,-121.5683],['Watsonville',36.9102,-121.7569],['Salinas',36.6777,-121.6555],['Monterey',36.6002,-121.8947]].map(([n,lat,lon])=>({n,lat,lon,days:null,aq:null}));
+const TIDES=[['San Francisco','9414290',37.8063,-122.4659],['Alameda','9414750',37.7717,-122.3003],['Redwood City','9414523',37.5067,-122.2117],['Pillar Point','9414131',37.5025,-122.4822],['Santa Cruz','9413745',36.9583,-122.0173],['Monterey','9413450',36.6089,-121.8914]].map(([n,id,lat,lon])=>({n,id,lat,lon}));
+const JUMP=[['San Francisco',37.775,-122.44,13],['Oakland & Berkeley',37.83,-122.25,13],['Peninsula',37.5,-122.25,12],['San Jose',37.33,-121.89,13],['Santa Cruz',36.97,-122.03,13],['Monterey',36.6,-121.89,13],['Whole region',37.2,-122.07,9]];
+
+/* ---------- state ---------- */
+const S=Object.assign({f:'all',sort:'smart',unit:'F',ov:true,rad:false,home:{lat:37.3382,lon:-121.8863}},LS.get('pm:s',{}),{day:0,q:''});
+const FAV=LS.get('pm:fav',{}),NOTES=LS.get('pm:notes',{});
+const save=()=>LS.set('pm:s',{f:S.f,sort:S.sort,unit:S.unit,ov:S.ov,rad:S.rad,home:S.home});
+const PLACES=new Map(FEAT.map(p=>[p.id,p]));
+const SNAPIDS=new Set();
+let view='list',sel=null,setting=false,GEO=null,pendingSel=null;
+for(const [id,p] of Object.entries(FAV))if(!PLACES.has(id)&&!p.feat)PLACES.set(id,p);
+const pad=n=>String(n).padStart(2,'0');
+const isoOf=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const DAYS=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()+i);
+ return {iso:isoOf(d),n:i===0?'Today':i===1?'Tomorrow':d.toLocaleDateString(undefined,{weekday:'long'}),s:d.toLocaleDateString(undefined,{month:'short',day:'numeric'})}});
+const dayName=i=>i<2?DAYS[i].n.toLowerCase():DAYS[i].n;
+
+/* ---------- helpers ---------- */
+const deg=t=>t==null?'–':(S.unit==='F'?Math.round(t):Math.round((t-32)*5/9))+'°';
+const km=(a,b)=>{const R=6371,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r,x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+const mi=(a,b)=>km(a,b)*.621371;
+const nearest=(p,arr)=>arr.reduce((b,w)=>km(p,w)<km(p,b)?w:b,arr[0]);
+const code2c=c=>c===0?'sun':c<=2?'partly':c===3?'cloud':c<=48?'fog':c>=95?'storm':(c>=71&&c<=77)||c===85||c===86?'snow':'rain';
+const CN={sun:'Sunny',partly:'Partly cloudy',cloud:'Cloudy',fog:'Fog',rain:'Rain',storm:'Thunderstorms',snow:'Snow'};
+const hl=h=>(h%12||12)+(h<12?' am':' pm');
+const io=p=>({out:'Outdoors',in:'Indoors',mix:'Indoor + outdoor'})[p.io];
+const cap=s=>s?s[0].toUpperCase()+s.slice(1):'';
+const icon=(cat,s=22)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CAT[cat].i}</svg>`;
+const wI=(c,s=28)=>{
+ const sun='<circle cx="12" cy="12" r="4.5" fill="#ffc23d"/><g stroke="#ffc23d" stroke-width="1.8" stroke-linecap="round">'+[0,45,90,135,180,225,270,315].map(a=>{const r=a*Math.PI/180;return `<line x1="${(12+7*Math.cos(r)).toFixed(1)}" y1="${(12+7*Math.sin(r)).toFixed(1)}" x2="${(12+9.5*Math.cos(r)).toFixed(1)}" y2="${(12+9.5*Math.sin(r)).toFixed(1)}"/>`}).join('')+'</g>';
+ const cl=f=>`<path d="M7 19h10a4 4 0 000-8 5.5 5.5 0 00-10.6 1.5A3.3 3.3 0 007 19z" fill="${f}" stroke="#7f8b95" stroke-width=".8"/>`;
+ const drops=col=>`<g stroke="${col}" stroke-width="1.8" stroke-linecap="round"><line x1="9" y1="19" x2="8" y2="22.5"/><line x1="13" y1="19" x2="12" y2="22.5"/><line x1="17" y1="19" x2="16" y2="22.5"/></g>`;
+ const m={sun,partly:'<g transform="translate(-3,-4) scale(.85)">'+sun+'</g>'+cl('#e3e8ec'),cloud:cl('#c9d1d8'),
+  rain:'<g transform="translate(0,-3)">'+cl('#aeb9c3')+'</g>'+drops('#2b8fd6'),
+  snow:'<g transform="translate(0,-3)">'+cl('#c9d1d8')+'</g>'+drops('#9fb4c4'),
+  storm:'<g transform="translate(0,-3)">'+cl('#8f9aa4')+'</g><path d="M12 17l-2 4h3l-2 3" fill="none" stroke="#ffc23d" stroke-width="1.8"/>',
+  fog:'<g transform="translate(0,-4)">'+cl('#d9dee2')+'</g><g stroke="#93a0aa" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="18.5" x2="20" y2="18.5"/><line x1="6" y1="22" x2="18" y2="22"/></g>'};
+ return `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true">${m[c]||m.cloud}</svg>`};
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2200)}
+
+/* ---------- opening hours (common OpenStreetMap formats) ---------- */
+const DN=['Mo','Tu','We','Th','Fr','Sa','Su'],OHC=new Map();
+function parseOH(s){
+ if(!s)return null;if(OHC.has(s))return OHC.get(s);
+ const out=(()=>{const t=s.trim();
+  if(/^24\/7$/.test(t))return {all:true};
+  if(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|week|easter)\b|\d{4}|"|\[/i.test(t))return null;
+  const wk=Array(7).fill(undefined);let any=false;
+  const D='(?:Mo|Tu|We|Th|Fr|Sa|Su)',re=new RegExp(`^((?:${D}(?:-${D})?)(?:\\s*,\\s*${D}(?:-${D})?)*)?(?:\\s*,\\s*PH)?\\s*(.*)$`);
+  for(let r of t.split(/\s*;\s*/)){r=r.trim();if(!r||/^(PH|SH)\b/.test(r))continue;
+   const m=r.match(re);if(!m)return null;
+   let days=[0,1,2,3,4,5,6];
+   if(m[1]){days=[];for(const part of m[1].split(/\s*,\s*/)){const [a,b]=part.split('-').map(x=>DN.indexOf(x));
+    if(b===undefined)days.push(a);else for(let i=a;;i=(i+1)%7){days.push(i);if(i===b)break}}}
+   const x=m[2].trim().toLowerCase();let spans;
+   if(x===''||x==='open')spans=[[0,1440]];
+   else if(/^(off|closed)$/.test(x))spans=[];
+   else{spans=[];for(const seg of x.split(/\s*,\s*/)){
+    const mm=seg.match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\+?$/);
+    if(mm){spans.push([+mm[1]*60+ +mm[2],+mm[3]*60+ +mm[4]]);continue}
+    if(/^(sunrise|dawn)\s*-\s*(sunset|dusk)$/.test(seg)){spans.push('sun');continue}
+    return null}}
+   days.forEach(d=>wk[d]=spans);any=true}
+  return any?{wk}:null})();
+ OHC.set(s,out);return out}
+const fmtM=m=>{if(m>=1440)return 'midnight';const h=Math.floor(m/60),n=m%60;return (h%12||12)+(n?':'+pad(n):'')+(h<12?' am':' pm')};
+const fmtSpan=s=>s==='sun'?'sunrise to sunset':fmtM(s[0])+'–'+fmtM(s[1]);
+function hoursOn(p,d=S.day){const o=parseOH(p.tags?.opening_hours);if(!o)return null;
+ if(o.all)return {open:true,text:'Open 24 hours',spans:[[0,1440]]};
+ const wd=(new Date(DAYS[d].iso+'T12:00').getDay()+6)%7,sp=o.wk[wd];
+ if(!sp||!sp.length)return {open:false,text:'Closed',spans:[]};
+ return {open:true,text:'Open '+sp.map(fmtSpan).join(', '),spans:sp}}
+function nowText(h){if(!h||!h.open)return '';const now=new Date(),m=now.getHours()*60+now.getMinutes();
+ for(const s of h.spans){if(s==='sun')return '';if(m>=s[0]&&m<s[1])return `Open now, until ${fmtM(s[1])}`;if(m<s[0])return `Opens at ${fmtM(s[0])}`}
+ return 'Closed for the rest of today'}
+
+/* ---------- weather, air, fit ---------- */
+const CELL=.03,CW=new Map();
+const cellKey=p=>Math.round(p.lat/CELL)+':'+Math.round(p.lon/CELL);
+const wx=(p,d=S.day)=>{const c=CW.get(cellKey(p));return (Array.isArray(c)&&c[d])||nearest(p,WP).days?.[d]};
+const aqi=(p,d=S.day)=>nearest(p,WP).aq?.[DAYS[d].iso]??null;
+const aqTxt=a=>a==null?null:a<=50?'Good':a<=100?'Moderate':a<=150?'Unhealthy for kids':'Unhealthy';
+const fit=(p,d=S.day)=>{const h=hoursOn(p,d);if(h&&!h.open)return 'closed';
+ const w=wx(p,d);if(!w)return 'ok';const a=aqi(p,d);
+ const bad=w.r>=60||w.wd>=22||w.c==='storm'||(a!=null&&a>150),meh=w.r>=30||w.hi<55||w.hi>90||w.wd>=15||(a!=null&&a>100);
+ if(p.io==='in')return (w.r>=50||w.hi<52||w.hi>92||(a!=null&&a>100))?'great':'ok';
+ if(p.io==='mix')return bad?'ok':'great';
+ return bad?'poor':meh?'ok':'great'};
+const FIT={great:'Great pick',ok:'Okay',poor:'Better another day',closed:'Closed that day'};
+const RANK={great:0,ok:1,poor:2,closed:3};
+const free=p=>p.tags?.fee==='no'||FREE_FEAT.has(p.id)||(!p.feat&&['park','library'].includes(p.cat))||p.kind==='playground'||p.kind==='beach';
+const FILTERS=[['all','All'],['out','Outdoors'],['in','Indoors'],['open','Open that day'],['free','Free'],['play','Playgrounds'],['feat','Family favorites'],['saved','Saved']];
+const pass=p=>{const f=S.f;
+ if(f==='out'&&p.io==='in')return false;if(f==='in'&&p.io==='out')return false;
+ if(f==='open'&&hoursOn(p)?.open!==true)return false;
+ if(f==='free'&&!free(p))return false;if(f==='play'&&p.kind!=='playground'&&!p.pg)return false;
+ if(p.kind==='playground'&&!p.named&&f!=='play'&&p.id!==sel&&!FAV[p.id]&&map.getZoom()<16)return false;
+ if(f==='feat'&&!p.feat)return false;if(f==='saved'&&!FAV[p.id])return false;
+ const q=S.q.trim().toLowerCase();if(q&&!(p.n+' '+(p.d||'')+' '+CAT[p.cat].n+' '+(p.kind||'')+' '+(NOTES[p.id]?.x||'')).toLowerCase().includes(q))return false;
+ return true};
+
+/* ---------- map ---------- */
+const map=L.map('map',{zoomControl:false,minZoom:8,maxBounds:[[35.9,-123.4],[38.5,-120.8]]}).fitBounds([[36.55,-122.55],[37.85,-121.6]]);
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.control.scale({imperial:true,metric:false,position:'bottomleft'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+const clusters=L.markerClusterGroup({disableClusteringAtZoom:15,maxClusterRadius:48,showCoverageOnHover:false,spiderfyOnMaxZoom:false,
+ iconCreateFunction:c=>{const n=c.getChildCount(),r=Math.min(...c.getAllChildMarkers().map(m=>m.options.rank??1)),z=n<10?32:n<50?38:44;
+  return L.divIcon({className:'clu',html:`<div style="--b:${r===0?'#2f9e5b':r===1?'#e0a400':'#9aa3a0'}" title="${n} places${r===0?', including great picks':''}">${n}</div>`,iconSize:[z,z]})}}).addTo(map);
+map.createPane('radar').style.zIndex=350;map.getPane('radar').style.pointerEvents='none';
+map.createPane('wx').style.zIndex=650;map.getPane('wx').style.pointerEvents='none';
+const featLayer=L.layerGroup().addTo(map),wLayer=L.layerGroup().addTo(map),homeLayer=L.layerGroup().addTo(map);
+const pinSvg=p=>`<svg width="32" height="42" viewBox="-16 -38 32 42">${p.feat?'<circle cy="-22" r="16.5" fill="#ffc23d"/>':''}<path d="M0 2C-4 -6 -14 -10 -14 -22A14 14 0 1 1 14 -22C14 -10 4 -6 0 2Z" fill="${CAT[p.cat].c}" stroke="#fff" stroke-width="2.5"/><g transform="translate(-8,-30) scale(.667)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${CAT[p.cat].i}</g>${FAV[p.id]?'<circle cx="11" cy="-33" r="6" fill="#ffc23d" stroke="#fff" stroke-width="1.5"/>':''}</svg>`;
+function marker(p){const f=fit(p),on=p.id===sel;
+ const m=L.marker([p.lat,p.lon],{icon:L.divIcon({className:'pinw'+((f==='poor'||f==='closed')&&!on?' dim':'')+(on?' sel':''),html:pinSvg(p),iconSize:[32,42],iconAnchor:[16,40]}),rank:RANK[f],title:p.n,alt:p.n,keyboard:true,zIndexOffset:on?1000:p.feat?100:0,riseOnHover:true});
+ m.on('click',()=>select(p.id,false));return m}
+let MK=[];
+function drawPins(){featLayer.clearLayers();clusters.clearLayers();const loose=[];MK=[];
+ for(const p of PLACES.values()){if(!pass(p)&&p.id!==sel)continue;const m=marker(p);MK.push(m);
+  if(p.feat||p.id===sel)m.addTo(featLayer);else loose.push(m)}
+ clusters.addLayers(loose);queueCount()}
+let ktimer=null;
+function queueCount(){clearTimeout(ktimer);ktimer=setTimeout(updateCount,350)}
+function updateCount(){const b=map.getBounds();let shown=0,grouped=0;
+ for(const m of MK){if(!b.contains(m.getLatLng()))continue;if(!clusters.hasLayer(m)){shown++;continue}const v=clusters.getVisibleParent(m);if(v===m)shown++;else if(v)grouped++}
+ const hidden=map.getZoom()<16&&S.f!=='play'?[...PLACES.values()].filter(p=>p.kind==='playground'&&!p.named&&b.contains([p.lat,p.lon])&&!FAV[p.id]).length:0;
+ $('#mcount').textContent=!shown&&!grouped&&!hidden?'':`${shown} shown${grouped?` · ${grouped} in groups`:''}${hidden?` · zoom in for ${hidden} more playgrounds`:''}`}
+clusters.on('animationend',queueCount);
+function drawWeather(){wLayer.clearLayers();if(!S.ov)return;
+ for(const w of WP){const d=w.days?.[S.day];if(!d)continue;const a=w.aq?.[DAYS[S.day].iso];
+  L.marker([w.lat,w.lon],{pane:'wx',interactive:false,keyboard:false,icon:L.divIcon({className:'wb',html:`<div>${wI(d.c,26)}${deg(d.hi)}<small>${esc(w.n)}${d.r>=30?' · '+d.r+'% rain':''}${a>100?` · <span class="smoke">smoky air</span>`:''}</small></div>`,iconSize:null,iconAnchor:[0,14]})}).addTo(wLayer)}}
+function drawHome(){homeLayer.clearLayers();L.marker([S.home.lat,S.home.lon],{pane:'wx',interactive:false,keyboard:false,icon:L.divIcon({className:'homei',html:'<div></div>',iconSize:[24,24],iconAnchor:[12,12]})}).addTo(homeLayer)}
+const inView=()=>{const b=map.getBounds().pad(.05);return [...PLACES.values()].filter(p=>b.contains([p.lat,p.lon])&&pass(p))};
+
+/* ---------- OpenStreetMap places via Overpass, cached on this device ---------- */
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+async function overpass(ql,signal){let last;
+ for(const url of OVERPASS){try{const r=await fetch(url,{method:'POST',body:'data='+encodeURIComponent(ql),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal});
+  if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){if(e.name==='AbortError')throw e;last=e}}
+ throw last}
+const KIDMUS_T=new Set(['children','science','technology','natural_history','nature','transport','railway','aviation','maritime','planetarium','toy','computer','paleontology']);
+const KIDMUS=/child|kid|discovery|science|tech|natur|space|aviation|air|rail|train|trolley|dino|explor|curio|aquarium|marine|maritime|toy|computer|planet|observ|wildlife|fire|ship|submarine|lego|hands.?on/i;
+function classify(t){
+ if(t.tourism==='aquarium')return ['animals','in','aquarium'];
+ if(t.tourism==='zoo')return ['animals','out','zoo'];
+ if(t.tourism==='museum')return KIDMUS_T.has(t.museum)||KIDMUS.test(t.name||'')?['museum','in','museum']:null;
+ if(t.tourism==='theme_park')return ['play','out','theme park'];
+ if(t.amenity==='library')return ['library','in','library'];
+ if(t.leisure==='playground')return ['play','out','playground'];
+ if(t.leisure==='water_park')return ['water','out','water park'];
+ if(t.leisure==='swimming_pool')return ['water',t.indoor==='yes'||t.covered==='yes'?'in':'out','pool'];
+ if(t.leisure==='ice_rink')return ['play','in','ice rink'];
+ if(t.leisure==='trampoline_park')return ['play','in','trampoline park'];
+ if(t.leisure==='miniature_golf')return ['play','out','mini golf'];
+ if(t.natural==='beach')return ['water','out','beach'];
+ if(t.leisure==='park')return ['park','out','park'];
+ return null}
+const KEEP=['opening_hours','website','contact:website','fee','wheelchair','toilets','indoor','museum','access'];
+const slim=t=>{const o={};for(const k of KEEP)if(t[k])o[k]=t[k];return o};
+function addItem([id,lat,lon,cat,iov,kind,n,t,pg,named]){
+ if(PLACES.has(id)||SNAPIDS.has(id))return;
+ const p={id,lat,lon,cat,io:iov,kind,n,tags:t,pg:!!pg,named:!!named};
+ if(FEAT.some(f=>km(f,p)<.3&&(f.cat===cat||new RegExp(f.m,'i').test(n))))return;
+ PLACES.set(id,p)}
+const T=.2,TTL=7*DAY,memT=new Set();
+const tk=(tier,ix,iy)=>`pm:v2t${tier}:${ix}:${iy}`;
+function pruneTiles(){try{const ks=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('pm:t')||k.startsWith('pm:v2t'))ks.push([k,LS.get(k,{ts:0}).ts])}
+ ks.sort((a,b)=>a[1]-b[1]).slice(0,Math.ceil(ks.length/2)).forEach(([k])=>localStorage.removeItem(k))}catch(_){}}
+let inflight=null,ptimer=null;
+function queueLoad(){clearTimeout(ptimer);ptimer=setTimeout(loadPlaces,450)}
+async function loadPlaces(){
+ const z=map.getZoom(),b=map.getBounds();
+ if(z<12){status('Showing family favorites. Zoom in to load playgrounds, libraries, parks and more.');return}
+ const tier=z>=13?2:1,tiles=[];
+ for(let ix=Math.floor(b.getWest()/T);ix<=Math.floor(b.getEast()/T);ix++)for(let iy=Math.floor(b.getSouth()/T);iy<=Math.floor(b.getNorth()/T);iy++)tiles.push([ix,iy]);
+ if(tiles.length>30){status('Zoom in a little more to load places.');return}
+ const miss=[];let added=false;
+ for(const [ix,iy] of tiles){if(memT.has(`${tier}:${ix}:${iy}`)||memT.has(`2:${ix}:${iy}`))continue;
+  const c=LS.get(tk(tier,ix,iy))||(tier===1?LS.get(tk(2,ix,iy)):null);
+  if(c&&Date.now()-c.ts<TTL){c.items.forEach(addItem);memT.add(`${tier}:${ix}:${iy}`);added=true;continue}
+  miss.push([ix,iy])}
+ if(!miss.length){status('');if(added)afterPlaces();return}
+ const xs=miss.map(t=>t[0]),ys=miss.map(t=>t[1]);
+ const bb=`${(Math.min(...ys)*T).toFixed(2)},${(Math.min(...xs)*T).toFixed(2)},${((Math.max(...ys)+1)*T).toFixed(2)},${((Math.max(...xs)+1)*T).toFixed(2)}`;
+ const ql=`[out:json][timeout:30];(
+nwr["tourism"~"^(museum|zoo|aquarium|theme_park)$"](${bb});
+nwr["amenity"="library"](${bb});
+nwr["leisure"~"^(water_park|ice_rink|trampoline_park|miniature_golf)$"](${bb});
+nwr["natural"="beach"]["name"](${bb});
+nwr["leisure"="swimming_pool"]["name"]["access"!~"private|customers|members|no"](${bb});
+${tier===2?`nwr["leisure"="playground"]["access"!~"private|customers|no"](${bb});nwr["leisure"="park"]["name"](${bb});`:''}
+);out center tags 4000;
+wr["leisure"="park"]["name"](${bb});out tags bb;`;
+ inflight?.abort();const ac=inflight=new AbortController();$('#loading').classList.add('on');
+ try{const d=await overpass(ql,ac.signal),buckets=new Map(miss.map(([ix,iy])=>[ix+':'+iy,[]]));
+  const raw=new Map(),BB=new Map();
+  for(const e of d.elements||[]){const key=e.type[0]+e.id;if(e.bounds)BB.set(key,e.bounds);if(raw.has(key))continue;
+   const t=e.tags||{},c=classify(t);if(!c)continue;
+   const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;
+   raw.set(key,[key,+lat.toFixed(5),+lon.toFixed(5),c[0],c[1],c[2],t.name||cap(c[2]),slim(t),0,t.name?1:0])}
+  // fold each playground into the smallest park that contains it (or a park centre within 120 m)
+  const parks=[...raw.values()].filter(x=>x[5]==='park');
+  for(const g of [...raw.values()].filter(x=>x[5]==='playground')){let best=null,ba=Infinity;
+   for(const pk of parks){const b=BB.get(pk[0]);let a=Infinity;
+    if(b&&g[1]>=b.minlat&&g[1]<=b.maxlat&&g[2]>=b.minlon&&g[2]<=b.maxlon)a=(b.maxlat-b.minlat)*(b.maxlon-b.minlon);
+    else if(km({lat:g[1],lon:g[2]},{lat:pk[1],lon:pk[2]})<.12)a=1e-9;
+    if(a<ba){ba=a;best=pk}}
+   if(best){best[8]=1;raw.delete(g[0])}}
+  for(const it of raw.values()){addItem(it);buckets.get(Math.floor(it[2]/T)+':'+Math.floor(it[1]/T))?.push(it)}
+  for(const [k,items] of buckets){const [ix,iy]=k.split(':');memT.add(`${tier}:${k}`);
+   if(!LS.set(tk(tier,ix,iy),{ts:Date.now(),items})){pruneTiles();LS.set(tk(tier,ix,iy),{ts:Date.now(),items})}}
+  status('');afterPlaces()
+ }catch(e){if(e.name==='AbortError')return;status('Couldn\'t reach OpenStreetMap for nearby places. <button id="retry">Try again</button>')}
+ finally{if(inflight===ac){$('#loading').classList.remove('on');inflight=null}}}
+function afterPlaces(){if(pendingSel&&PLACES.has(pendingSel)){const id=pendingSel;pendingSel=null;select(id,false)}else refresh();queueCells()}
+function status(h){$('#status').innerHTML=h;const r=$('#retry');if(r)r.onclick=loadPlaces}
+
+/* match family favorites to their OpenStreetMap entries */
+async function snapFeatured(){
+ const c=LS.get('pm:snap');if(c&&Date.now()-c.ts<30*DAY){applySnap(c.d);return}
+ try{const d=await overpass('[out:json][timeout:30];('+FEAT.map(f=>`nwr["name"~"${f.m}",i](around:2500,${f.lat},${f.lon});`).join('')+');out center tags;');
+  const out={};
+  for(const f of FEAT){const rx=new RegExp(f.m,'i');let best=null,bs=-1e9;
+   for(const e of d.elements||[]){const t=e.tags||{};if(!rx.test(t.name||''))continue;
+    const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;
+    let s=-km(f,{lat,lon});
+    if(t.tourism||t.leisure||t.natural==='beach'||t.boundary==='protected_area'||t.amenity==='library')s+=3;
+    if(t.amenity&&t.amenity!=='library'||t.highway||t.public_transport||t.railway||t.shop||t.building&&!t.tourism)s-=10;
+    if(e.type!=='node')s+=.5;
+    if(s>bs){bs=s;best={id:e.type[0]+e.id,osm:e.type+'/'+e.id,lat:+lat.toFixed(5),lon:+lon.toFixed(5),t:slim(t)}}}
+   if(best&&bs>-3)out[f.id]=best}
+  LS.set('pm:snap',{ts:Date.now(),d:out});applySnap(out)}catch(_){}}
+function applySnap(d){for(const f of FEAT){const s=d[f.id];if(!s)continue;
+  Object.assign(f,{lat:s.lat,lon:s.lon,osm:s.osm,tags:s.t});SNAPIDS.add(s.id);PLACES.delete(s.id)}
+ refresh()}
+
+/* ---------- weather (Open-Meteo), air quality, tides (NOAA) ---------- */
+const OM='https://api.open-meteo.com/v1/forecast',TZ='&timezone=America%2FLos_Angeles';
+const DAILY='&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max&temperature_unit=fahrenheit&wind_speed_unit=mph&forecast_days=7'+TZ;
+const toDays=D=>{const idx=new Map(D.time.map((t,k)=>[t,k]));return DAYS.map(dd=>{const k=idx.get(dd.iso);if(k==null)return null;
+ return {c:code2c(D.weather_code[k]),hi:D.temperature_2m_max[k],lo:D.temperature_2m_min[k],r:D.precipitation_probability_max[k]??0,wd:Math.round(D.wind_speed_10m_max[k]??0),uv:D.uv_index_max[k]??0}})};
+const multi=pts=>`latitude=${pts.map(p=>(+p.lat).toFixed(4)).join(',')}&longitude=${pts.map(p=>(+p.lon).toFixed(4)).join(',')}`;
+async function loadWeather(){
+ try{const r=await fetch(`${OM}?${multi(WP)}${DAILY}`);if(!r.ok)throw 0;let d=await r.json();if(!Array.isArray(d))d=[d];
+  d.forEach((x,i)=>WP[i].days=toDays(x.daily));$('#wpill').dataset.err=''}catch(_){$('#wpill').dataset.err='1'}
+ refresh();
+ try{const r=await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${multi(WP)}&hourly=us_aqi&forecast_days=5${TZ}`);if(!r.ok)throw 0;let d=await r.json();if(!Array.isArray(d))d=[d];
+  d.forEach((x,i)=>{const o={};x.hourly.time.forEach((t,k)=>{const h=+t.slice(11,13),v=x.hourly.us_aqi[k];if(h<8||h>20||v==null)return;const day=t.slice(0,10);o[day]=Math.max(o[day]??0,v)});WP[i].aq=o})}catch(_){}
+ refresh()}
+let ctimer=null;
+function queueCells(){clearTimeout(ctimer);ctimer=setTimeout(loadCells,500)}
+async function loadCells(){const c=map.getCenter(),cen={lat:c.lat,lon:c.lng};
+ const need=[...new Set(inView().sort((a,b)=>km(a,cen)-km(b,cen)).map(cellKey))].filter(k=>!CW.has(k)).slice(0,90);
+ if(!need.length)return;need.forEach(k=>CW.set(k,'p'));
+ const pts=need.map(k=>{const [a,b]=k.split(':');return {lat:a*CELL,lon:b*CELL}});
+ try{const r=await fetch(`${OM}?${multi(pts)}${DAILY}`);if(!r.ok)throw 0;let d=await r.json();if(!Array.isArray(d))d=[d];
+  d.forEach((x,i)=>CW.set(need[i],toDays(x.daily)));refresh()}catch(_){need.forEach(k=>CW.delete(k))}}
+const HC=new Map(),TC=new Map();
+function hourlyFor(p){const k=cellKey(p);if(HC.has(k))return HC.get(k);const pr=fetchHourly(p);HC.set(k,pr);pr.catch(()=>HC.delete(k));return pr}
+const hsFor=(hh,day)=>hh.time.map((s,i)=>({d:s.slice(0,10),h:+s.slice(11,13),t:hh.temperature_2m[i],r:hh.precipitation_probability[i]??0})).filter(x=>x.d===DAYS[day].iso&&x.h>=7&&x.h<=20);
+function dryRuns(hs,from){const runs=[];let s=null;
+ for(const x of hs){const ok=x.h>=Math.max(8,from)&&x.h<=19&&x.r<30;if(ok&&s==null)s=x.h;if(!ok&&s!=null){runs.push([s,x.h]);s=null}}
+ if(s!=null)runs.push([s,20]);return runs.filter(([a,b])=>b-a>=2)}
+const runTxt=([a,b])=>`${hl(a)}–${hl(b)}`;
+function dryText(hs,from){const dh=hs.filter(x=>x.h>=Math.max(8,from)&&x.h<=19);if(!dh.length)return '';
+ if(dh.every(x=>x.r<30))return '';
+ const runs=dryRuns(hs,from);if(!runs.length)return 'No dry break expected in daytime';
+ const first=runs[0];if(dh[0].r>=40&&first[0]>dh[0].h)return `Wet until ${hl(first[0])}, then ${first[1]>=20?'dry the rest of the day':'dry until '+hl(first[1])}`;
+ return `Dry ${runs.slice(0,2).map(runTxt).join(' and ')}`}
+async function fetchHourly(p){
+ const r=await fetch(`${OM}?latitude=${p.lat}&longitude=${p.lon}&hourly=temperature_2m,precipitation_probability&temperature_unit=fahrenheit&forecast_days=7${TZ}`);
+ if(!r.ok)throw 0;return (await r.json()).hourly}
+const tideStation=p=>{if(p.cat!=='water'||p.io==='in'||!(p.kind==='beach'||p.feat))return null;const t=nearest(p,TIDES);return km(p,t)<35?t:null};
+async function tidesFor(st){if(TC.has(st.id))return TC.get(st.id);
+ const r=await fetch(`https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&application=PuddleMap&begin_date=${DAYS[0].iso.replace(/-/g,'')}&range=192&datum=MLLW&station=${st.id}&time_zone=lst_ldt&units=english&interval=hilo&format=json`);
+ if(!r.ok)throw 0;const d=await r.json();if(!d.predictions)throw 0;
+ const out=d.predictions.map(x=>({d:x.t.slice(0,10),h:+x.t.slice(11,13),m:+x.t.slice(14,16),v:+x.v,low:x.type==='L'}));TC.set(st.id,out);return out}
+
+/* ---------- address and city search (Nominatim) ---------- */
+async function geocode(){const q=S.q.trim();if(q.length<2)return;GEO='loading';renderGeo();
+ try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=us&viewbox=-123.2,38.3,-121.2,36.3&bounded=1&q=${encodeURIComponent(q)}`);
+  if(!r.ok)throw 0;GEO=(await r.json()).map(x=>({n:x.display_name,lat:+x.lat,lon:+x.lon,bb:x.boundingbox?.map(Number)}))}catch(_){GEO='err'}
+ renderGeo()}
+function renderGeo(){const q=S.q.trim(),el=$('#geo');
+ if(view!=='list'||q.length<2){el.innerHTML='';return}
+ const head=`<li><button class="item" data-geo="go"><span class="ic plain"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s-7-6.3-7-12a7 7 0 0114 0c0 5.7-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span><span><b>Find “${esc(q)}” on the map</b><span class="meta">Cities, neighborhoods and addresses</span></span><span></span></button></li>`;
+ if(GEO==='loading'){el.innerHTML=head+'<li class="empty">Searching…</li>';return}
+ if(GEO==='err'){el.innerHTML=head+'<li class="empty">Search isn\'t available right now.</li>';return}
+ if(Array.isArray(GEO)){el.innerHTML=GEO.length?GEO.map((g,i)=>`<li><button class="item" data-gi="${i}"><span class="ic plain"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s-7-6.3-7-12a7 7 0 0114 0c0 5.7-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span><span><b>${esc(g.n.split(',')[0])}</b><span class="meta">${esc(g.n.split(',').slice(1,4).join(','))}</span></span><span></span></button></li>`).join(''):'<li class="empty">No matching address between SF and Monterey.</li>';return}
+ el.innerHTML=head}
+
+/* ---------- panel views ---------- */
+function renderTop(){
+ $('#jump').innerHTML=JUMP.map(([n],i)=>`<button data-j="${i}">${n}</button>`).join('');
+ const c=map.getCenter(),wp=nearest({lat:c.lat,lon:c.lng},WP);
+ $('#days').innerHTML=DAYS.map((d,i)=>{const w=wp.days?.[i];return `<button class="day" data-d="${i}" aria-pressed="${i===S.day}">${w?wI(w.c,30):''}<div><b>${d.n}</b><span>${w?deg(w.hi)+' / '+deg(w.lo):d.s}</span></div></button>`}).join('');
+ $('#chips').innerHTML=FILTERS.map(([v,l])=>`<button class="chip" data-f="${v}" aria-pressed="${S.f===v}">${l}${v==='saved'&&Object.keys(FAV).length?' · '+Object.keys(FAV).length:''}</button>`).join('');
+ const w=wp.days?.[S.day],a=wp.aq?.[DAYS[S.day].iso];
+ $('#wpill').innerHTML=$('#wpill').dataset.err?'Weather is unavailable right now':!w?'Loading weather…':`${wI(w.c,30)}<div><b>${esc(wp.n)}, ${dayName(S.day)}: ${CN[w.c].toLowerCase()}, ${deg(w.hi)}</b><br><span style="color:var(--mute)">${a>100?`Air quality: ${aqTxt(a).toLowerCase()}, indoor picks first`:w.r>=30?`<span id="dry" data-k="${esc(wp.n)}${S.day}">${w.r>=50?'Rain likely, indoor picks first':'Chance of showers, pack a jacket'}</span>`:w.wd>=20?'Breezy, bring a windbreaker':'Dry, good day to get outside'}${a!=null&&a<=100?` · air ${aqTxt(a).toLowerCase()}`:''}</span></div>`;
+ if(w&&w.r>=30){const k=wp.n+S.day,day=S.day;hourlyFor({lat:wp.lat,lon:wp.lon}).then(hh=>{const el=$('#dry');if(!el||el.dataset.k!==k)return;
+  const t=dryText(hsFor(hh,day),day===0?new Date().getHours():0);if(t)el.innerHTML=`<span class="dry">${esc(t)}</span>${w.r>=50?' · indoor picks otherwise':''}`}).catch(()=>{})}
+ $('#ovb').setAttribute('aria-pressed',S.ov);$('#rad').setAttribute('aria-pressed',S.rad);$('#unit').textContent='°'+S.unit;$('#qx').hidden=!S.q;$('#sort').value=S.sort;
+ const n=Object.keys(FAV).length;$('#plantab').textContent=n?`My day · ${n}`:'My day';
+ document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===(view==='plan'?'plan':'list')))}
+const kindOf=p=>p.feat?'Family favorite':p.pg?'Park with playground':cap(p.kind);
+const metaOf=p=>{const h=hoursOn(p),nt=NOTES[p.id]?.t||[];return [kindOf(p),mi(p,S.home).toFixed(1)+' mi',h?h.text:io(p),...nt.slice(0,2)].map(esc).join(' · ')};
+const row=(p,extra='')=>{const f=fit(p),w=wx(p);
+ return `<li><button class="item${p.id===sel?' on':''}" data-id="${esc(p.id)}"><span class="ic${p.feat?' feat':''}" style="background:${CAT[p.cat].c}">${icon(p.cat)}</span>
+ <span><b>${FAV[p.id]?`<span class="star" aria-label="Saved">★</span> `:''}${esc(p.n)}</b><span class="meta">${extra||metaOf(p)}</span><br>${w||f==='closed'?`<span class="tag ${f}">${FIT[f]}</span>`:''}</span>
+ <span class="fit">${w?wI(w.c,26)+deg(w.hi):''}</span></button></li>`};
+const sorter=(a,b)=>S.sort==='name'?a.n.localeCompare(b.n):S.sort==='near'?mi(a,S.home)-mi(b,S.home):RANK[fit(a)]-RANK[fit(b)]||(b.feat?1:0)-(a.feat?1:0)||mi(a,S.home)-mi(b,S.home);
+function renderList(){renderGeo();
+ const all=inView().sort(sorter),L2=all.slice(0,150);
+ $('#count').textContent=`${all.length} place${all.length===1?'':'s'} in view${all.length>150?' (showing 150)':''}`;
+ $('#list').innerHTML=L2.length?L2.map(p=>row(p)).join(''):`<li class="empty">${S.f==='saved'?'No saved places in view. Open any place and tap Save.':'Nothing here matches. Move the map, zoom in, or try another filter.'}</li>`}
+function pack(p,w,a){const o=[];if(w.uv>=3&&p.io!=='in')o.push('Sunscreen and hats');if(w.r>=40)o.push('Rain jackets and boots');if(w.lo<45)o.push('Warm layers');
+ if(w.wd>=15&&p.io!=='in')o.push('Windproof coat');if(p.cat==='water')o.push('Towels and spare clothes');if(tideStation(p)&&TIDEPOOL.test(p.n))o.push('Shoes with grip for wet rocks');
+ if(p.cat==='animals'&&p.io!=='in')o.push('Hand wipes');if(a>100&&p.io!=='in')o.push('Plan short outdoor time');if(p.io!=='in')o.push('Water bottles');o.push('Snacks');return o}
+const NT=['Toddler-friendly','Big kids','Fenced','Shade','Restrooms','Stroller ok','Easy parking','Gets busy'];
+let dtoken=0;
+async function renderDetail(){const p=PLACES.get(sel);if(!p)return;const tok=++dtoken;
+ const w=wx(p),f=fit(p),t=p.tags||{},a=aqi(p),h=hoursOn(p),st=tideStation(p),note=NOTES[p.id]||{t:[],x:''};
+ const alt=p.io==='out'&&f!=='great'?[...PLACES.values()].filter(x=>x.io!=='out'&&x.id!==p.id&&fit(x)!=='closed').sort((x,y)=>mi(x,p)-mi(y,p)).slice(0,3):[];
+ const better=p.io!=='in'&&(f==='poor'||f==='closed')?DAYS.filter((_,i)=>fit(p,i)==='great').map(d=>d.n):[];
+ const facts=[kindOf(p),io(p),free(p)?'Free':t.fee==='yes'?'Paid entry':null,t.wheelchair==='yes'?'Wheelchair accessible':null,t.toilets==='yes'?'Restrooms':null].filter(Boolean);
+ const web=t.website||t['contact:website'];
+ $('#detail').innerHTML=`<button class="back" id="back">← Back</button>
+ <div class="dh"><span class="ic${p.feat?' feat':''}" style="background:${CAT[p.cat].c}">${icon(p.cat,30)}</span><div><h2>${esc(p.n)}</h2><p>${CAT[p.cat].n} · ${mi(p,S.home).toFixed(1)} mi from your spot</p></div></div>
+ <div class="facts">${w||f==='closed'?`<span class="tag ${f}" style="padding:3px 11px">${FIT[f]}</span>`:''}${facts.map(x=>`<span>${esc(x)}</span>`).join('')}</div>
+ ${p.d?`<p class="desc">${esc(p.d)}</p>`:''}
+ ${h?`<p class="desc"><span class="open">${esc(cap(dayName(S.day)))}: ${esc(h.text)}</span>${S.day===0&&nowText(h)?` · ${esc(nowText(h))}`:''}<br><span class="small">Listed hours: ${esc(t.opening_hours)}</span></p>`:t.opening_hours?`<p class="desc"><b>Hours:</b> ${esc(t.opening_hours)}</p>`:''}
+ <div class="acts"><a class="pri" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Directions</a><button id="fav" aria-pressed="${!!FAV[p.id]}">${STAR}${FAV[p.id]?'Saved':'Save'}</button><button id="share">Share</button>${web&&/^https?:\/\//.test(web)?`<a href="${esc(web)}" target="_blank" rel="noopener">Website</a>`:''}${p.osm?`<a href="https://www.openstreetmap.org/${esc(p.osm)}" target="_blank" rel="noopener">OpenStreetMap</a>`:''}</div>
+ ${w?`<div class="wx"><div class="wxh">${wI(w.c,54)}<div><div class="t">${deg(w.hi)}</div><div class="s">${CN[w.c]} here, ${dayName(S.day)} · low ${deg(w.lo)}</div></div></div>
+ <div class="wxs"><div>Rain<b>${w.r}%</b></div><div>Wind<b>${w.wd} mph</b></div><div>UV<b>${w.uv>=6?'High':w.uv>=3?'Moderate':'Low'}</b></div><div>Air<b>${a!=null?`${esc(aqTxt(a))}`:'–'}</b></div></div>
+ <div class="chart" id="hours" aria-label="Hourly temperature and chance of rain"><span class="meta">Loading hourly forecast…</span></div>
+ <p class="note" id="note"></p></div>`:''}
+ ${st?`<div class="tide" id="tide">Loading tides from ${esc(st.n)}…</div>`:''}
+ ${w?`<h3 class="sec">Pack for ${dayName(S.day)}</h3><div class="pack">${pack(p,w,a).map(x=>`<span>${x}</span>`).join('')}</div>`:''}
+ ${alt.length?`<h3 class="sec">Indoor backups nearby</h3><ul class="list" style="padding:0">${alt.map(x=>row(x,`${mi(x,p).toFixed(1)} mi away · ${esc(hoursOn(x)?.text||io(x))}`)).join('')}</ul>`:''}
+ <details class="notes"${note.t.length||note.x?' open':''}><summary>Your notes${note.t.length?` · ${note.t.length} tag${note.t.length>1?'s':''}`:''}</summary>
+ <div class="chips" id="ntags">${NT.map(x=>`<button class="chip s" data-nt="${x}" aria-pressed="${note.t.includes(x)}">${x}</button>`).join('')}</div>
+ <textarea id="ntext" rows="3" placeholder="For example: fenced toddler area by the east gate">${esc(note.x)}</textarea>
+ <p class="small">Notes are saved on this device only.</p></details>`;
+ $('#back').onclick=()=>{sel=null;view=backTo;render()};
+ $('#fav').onclick=()=>{toggleFav(p);const b=$('#fav');b.setAttribute('aria-pressed',!!FAV[p.id]);b.innerHTML=STAR+(FAV[p.id]?'Saved':'Save');renderTop();drawPins()};
+ $('#share').onclick=()=>share(p);
+ $('#ntext').oninput=e=>{saveNote(p.id,{x:e.target.value})};
+ $('#ntags').onclick=e=>{const b=e.target.closest('[data-nt]');if(!b)return;const cur=new Set(NOTES[p.id]?.t||[]);const x=b.dataset.nt;cur.has(x)?cur.delete(x):cur.add(x);saveNote(p.id,{t:[...cur]});b.setAttribute('aria-pressed',cur.has(x))};
+ const day=S.day;
+ if(st)tidesFor(st).then(ts=>{if(tok!==dtoken)return;const td=ts.filter(x=>x.d===DAYS[day].iso),lows=td.filter(x=>x.low);
+  const tf=x=>`${fmtM(x.h*60+x.m)} (${x.v.toFixed(1)} ft)`,dl=lows.filter(x=>x.h>=7&&x.h<=17).sort((x,y)=>x.v-y.v)[0];
+  const pool=TIDEPOOL.test(p.n);
+  $('#tide').innerHTML=`<b>Tides ${dayName(day)}</b> <span class="meta">at ${esc(st.n)}</span><ul>${td.map(x=>`<li>${x.low?'Low':'High'} tide ${tf(x)}</li>`).join('')}</ul><p class="note">${
+   pool?(dl?(dl.v<=.5?`Great day for tide pools: a very low tide at ${fmtM(dl.h*60+dl.m)}. Arrive an hour before.`:dl.v<=1.5?`Okay for tide pools around ${fmtM(dl.h*60+dl.m)}; more rocks show on lower tides.`:`Daytime low tide is high this day, so most pools will be covered.`):'No low tide in daylight this day, so the pools will be covered.')
+   :(dl?`Most beach to play on around ${fmtM(dl.h*60+dl.m)}.`:'')}</p>`}).catch(()=>{if(tok===dtoken)$('#tide').textContent='Tide times are unavailable right now.'});
+ if(!w)return;
+ try{const hh=await hourlyFor(p);if(tok!==dtoken)return;
+  const hs=hsFor(hh,day),from=day===0?new Date().getHours():0,runs=dryRuns(hs,from),dt=dryText(hs,from);
+  if(!hs.length)throw 0;
+  const mx=Math.max(...hs.map(x=>x.t)),mn=Math.min(...hs.map(x=>x.t))-3;
+  let win=hs.filter(x=>x.h>=9&&x.h<=17&&(day>0||x.h>=new Date().getHours()));
+  if(h&&h.spans.length&&h.spans[0]!=='sun')win=win.filter(x=>h.spans.some(s=>s!=='sun'&&x.h*60>=s[0]&&x.h*60<s[1]));
+  const lr=runs.length?runs.reduce((a,b)=>b[1]-b[0]>a[1]-a[0]?b:a):null;
+  if(lr&&w.r>=30){const inRun=win.filter(x=>x.h>=lr[0]&&x.h<lr[1]);if(inRun.length)win=inRun}
+  const best=p.io==='in'||!win.length?null:win.reduce((b,x)=>(x.t-x.r*.5)>(b.t-b.r*.5)?x:b);
+  $('#hours').innerHTML=`<div class="lbl">Temperature</div><div class="hours">${hs.map(x=>`<div class="h${best&&x.h===best.h?' best':''}" title="${hl(x.h)}: ${deg(x.t)}"><b>${x.h%3===1?deg(x.t):''}</b><i style="height:${Math.round((x.t-mn)/Math.max(1,mx-mn)*62)+10}%"></i></div>`).join('')}</div>
+  <div class="times" aria-hidden="true">${hs.map(x=>`<span>${x.h%3===1?hl(x.h).replace(' ',''):''}</span>`).join('')}</div>
+  <div class="lbl">Chance of rain</div><div class="rains">${hs.map((x,k)=>`<div class="rn" title="${hl(x.h)}: ${x.r}% chance of rain"><i style="height:${Math.round(x.r*.38)}px"></i>${x.r>=30&&(k===0||Math.abs(x.r-hs[k-1].r)>=10)?x.r+'%':''}</div>`).join('')}</div>`;
+  $('#note').innerHTML=(dt?`<span class="dry">${esc(dt)}.</span> `:'')+esc((f==='closed'?'Closed this day according to its listed hours.':p.io==='in'?(f==='great'?'A smart choice: the weather isn\'t great, and this is indoors.':'Indoors, so the weather won\'t matter much. Busier on rainy days, so go early.')
+   :f==='great'?`Lovely conditions.${best?` Best around ${hl(best.h)}.`:''}`
+   :f==='ok'?`Doable with the right gear.${best?` Aim for ${hl(best.h)}.`:''}${a>100?' Air quality is poor for kids, so keep outdoor time short.':''}`
+   :`${a>150?'Smoky, unhealthy air':w.r>=60?'Rain is likely most of the day':'Strong winds'} here. See the indoor backups below, or try another day.`)+(better.length?` Better days: ${better.join(', ')}.`:''));
+ }catch(_){if(tok===dtoken)$('#hours').innerHTML='<span class="meta" style="grid-column:1/-1;align-self:center">Hourly forecast unavailable right now.</span>'}}
+function renderPlan(){const list=Object.keys(FAV).map(id=>PLACES.get(id)).filter(Boolean);
+ const c=map.getCenter(),wp=nearest({lat:c.lat,lon:c.lng},WP),w=wp.days?.[S.day];
+ if(!list.length){$('#plan').innerHTML=`<h2 style="font-size:28px">My day</h2><p>Save places with the <b>Save</b> button and they'll show up here, sorted into a plan for the day you pick, with weather and hours for each.</p>`;return}
+ const go=list.filter(p=>p.io!=='in'&&['great','ok'].includes(fit(p))).sort((a,b)=>RANK[fit(a)]-RANK[fit(b)]);
+ const inside=list.filter(p=>p.io==='in'&&fit(p)!=='closed');
+ const skip=list.filter(p=>!go.includes(p)&&!inside.includes(p));
+ const wet=w&&w.r>=50;
+ const sect=(h,arr,hint)=>arr.length?`<h3>${h}</h3>${hint?`<p class="small" style="margin:0 0 4px">${hint}</p>`:''}<ul class="list" style="padding:0">${arr.map(p=>row(p)).join('')}</ul>`:'';
+ $('#plan').innerHTML=`<h2 style="font-size:28px">My day: ${esc(cap(dayName(S.day)))}</h2>
+ ${w?`<p class="small" style="font-size:14px">${wI(w.c,22)} ${esc(wp.n)}: ${CN[w.c].toLowerCase()}, ${deg(w.hi)}, ${w.r}% chance of rain. Pick another day at the top.</p>`:''}
+ ${sect(wet?'Outdoors, if it clears':'Morning outdoors',go,wet?'Rain is likely, so go between showers or save these for another day.':'Get outside while it\'s nice; afternoons tend to be windier near the coast.')}
+ ${sect(wet?'Indoors: best bets today':'Afternoon or a rainy backup',inside,'')}
+ ${sect('Not a good fit this day',skip,'Closed, or the weather is against it.')}
+ <div class="acts" style="margin-top:16px"><button class="pri" id="copyplan">Copy plan</button></div>`;
+ $('#copyplan').onclick=async()=>{const lines=[`Puddle Map plan for ${DAYS[S.day].n}, ${DAYS[S.day].s}`];
+  for(const [h,arr] of [['Outdoors',go],['Indoors',inside],['Skip',skip]])if(arr.length){lines.push('',h+':');arr.forEach(p=>{const ww=wx(p),hh=hoursOn(p);lines.push(`- ${p.n}${hh?' ('+hh.text+')':''}${ww?`, ${deg(ww.hi)}, ${ww.r}% rain`:''} https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`)})}
+  try{await navigator.clipboard.writeText(lines.join('\n'));toast('Plan copied')}catch(_){toast('Copying isn\'t allowed here')}}}
+function toggleFav(p){if(FAV[p.id])delete FAV[p.id];else FAV[p.id]=p.feat?{feat:true}:{id:p.id,n:p.n,lat:p.lat,lon:p.lon,cat:p.cat,io:p.io,kind:p.kind,tags:p.tags,osm:p.osm};
+ if(!LS.set('pm:fav',FAV))toast('Couldn\'t save on this device');else toast(FAV[p.id]?'Saved to My day':'Removed from My day')}
+function saveNote(id,o){NOTES[id]=Object.assign({t:[],x:''},NOTES[id],o);if(!NOTES[id].t.length&&!NOTES[id].x)delete NOTES[id];LS.set('pm:notes',NOTES)}
+async function share(p){const url=location.href.split('#')[0]+`#p=${encodeURIComponent(p.id)}&ll=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+ if(navigator.share){try{await navigator.share({title:p.n,text:`${p.n} on Puddle Map`,url});return}catch(e){if(e.name==='AbortError')return}}
+ try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(_){toast('Copy this link: '+url)}}
+function setHash(){try{const p=PLACES.get(sel);history.replaceState(null,'',view==='detail'&&p?`#p=${encodeURIComponent(p.id)}&ll=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`:location.pathname+location.search)}catch(_){}}
+function readHash(){const m=location.hash.match(/p=([^&]+)&ll=(-?[\d.]+),(-?[\d.]+)/);if(!m)return false;
+ const id=decodeURIComponent(m[1]);map.setView([+m[2],+m[3]],15);
+ if(PLACES.has(id))select(id,false);else pendingSel=id;return true}
+
+let backTo='list';
+function render(){renderTop();
+ $('#listview').hidden=view!=='list';$('#detail').hidden=view!=='detail';$('#plan').hidden=view!=='plan';
+ if(view==='detail')renderDetail();else if(view==='plan')renderPlan();else renderList();
+ drawPins();drawWeather();drawHome();save();setHash()}
+function refresh(){renderTop();if(view==='list')renderList();else if(view==='plan')renderPlan();else if(!$('#detail').contains(document.activeElement))renderDetail();drawPins();drawWeather()}
+function select(id,fly=true){if(view!=='detail')backTo=view;sel=id;view='detail';render();const p=PLACES.get(id);
+ if(p&&fly)map.setView([p.lat,p.lon],Math.max(map.getZoom(),15),{animate:!matchMedia('(prefers-reduced-motion:reduce)').matches});
+ $('#panel').scrollTop=0;if(innerWidth<860)$('#panel').scrollIntoView()}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.d!=null){S.day=+t.dataset.d;render()}
+ else if(t.dataset.f){S.f=t.dataset.f;render()}
+ else if(t.dataset.v){view=t.dataset.v;sel=null;render()}
+ else if(t.dataset.j!=null){const [,la,lo,z]=JUMP[+t.dataset.j];if(view==='detail'){sel=null;view='list';render()}map.setView([la,lo],z)}
+ else if(t.dataset.geo){geocode()}
+ else if(t.dataset.gi!=null&&Array.isArray(GEO)){const g=GEO[+t.dataset.gi];GEO=null;S.q='';$('#q').value='';
+  if(g.bb&&Math.abs(g.bb[1]-g.bb[0])>.01)map.fitBounds([[g.bb[0],g.bb[2]],[g.bb[1],g.bb[3]]]);else map.setView([g.lat,g.lon],15);render()}
+ else if(t.dataset.id)select(t.dataset.id)});
+$('#sform').addEventListener('submit',e=>{e.preventDefault();geocode()});
+$('#q').addEventListener('input',e=>{S.q=e.target.value;GEO=null;if(view!=='list'){view='list';sel=null}render()});
+$('#qx').onclick=()=>{S.q='';GEO=null;$('#q').value='';render();$('#q').focus()};
+$('#sort').onchange=e=>{S.sort=e.target.value;render()};
+$('#ovb').onclick=()=>{S.ov=!S.ov;render()};
+const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const PLAY='<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>',PAUSE='<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>';
+let RAD=null,radL=[],radI=0,radT=null;
+async function radarOn(){
+ try{if(!RAD||Date.now()-RAD.ts>6e5){const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');if(!r.ok)throw 0;const d=await r.json();
+   const past=(d.radar?.past||[]).slice(-10),cast=d.radar?.nowcast||[];if(!past.length)throw 0;RAD={host:d.host,frames:[...past,...cast],last:past.length-1,ts:Date.now()}}
+  if(!S.rad)return;radarClear();
+  radL=RAD.frames.map(f=>L.tileLayer(`${RAD.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{pane:'radar',opacity:0,maxNativeZoom:7,maxZoom:19,attribution:'Radar <a href="https://www.rainviewer.com/">RainViewer</a>'}).addTo(map));
+  radI=RAD.last;showFrame(radI);$('#radbar').classList.add('on');reduced?radStop():radPlay()
+ }catch(_){S.rad=false;save();$('#rad').setAttribute('aria-pressed','false');toast('Rain radar is unavailable right now')}}
+function radarClear(){radStop();radL.forEach(l=>map.removeLayer(l));radL=[];$('#radbar').classList.remove('on')}
+function showFrame(i){radL.forEach((l,k)=>l.setOpacity(k===i?.7:0));const f=RAD.frames[i],t=new Date(f.time*1e3);
+ $('#radtime').textContent=`${i>RAD.last?'Forecast':i===RAD.last?'Latest radar':'Radar'} ${t.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`}
+function radPlay(){radStop();radT=setInterval(()=>{radI=(radI+1)%radL.length;showFrame(radI)},radI===RAD.last?1200:700);$('#radplay').innerHTML=PAUSE;$('#radplay').setAttribute('aria-label','Pause radar')}
+function radStop(){clearInterval(radT);radT=null;$('#radplay').innerHTML=PLAY;$('#radplay').setAttribute('aria-label','Play radar loop')}
+$('#radplay').onclick=()=>radT?radStop():radPlay();
+$('#rad').onclick=()=>{S.rad=!S.rad;save();$('#rad').setAttribute('aria-pressed',S.rad);S.rad?radarOn():radarClear()};
+$('#unit').onclick=()=>{S.unit=S.unit==='F'?'C':'F';render()};
+function setHome(on){setting=on;$('#hint').classList.toggle('on',on);$('#me').setAttribute('aria-pressed',on);map.getContainer().style.cursor=on?'crosshair':''}
+$('#me').onclick=()=>setHome(!setting);
+$('#geoloc').onclick=()=>{if(!navigator.geolocation){$('#hintt').textContent='Location isn\'t available. Click the map where you are.';return}
+ navigator.geolocation.getCurrentPosition(pos=>{S.home={lat:pos.coords.latitude,lon:pos.coords.longitude};setHome(false);map.setView([S.home.lat,S.home.lon],13);render()},
+  ()=>{$('#hintt').textContent='Location was blocked. Click the map where you are, or'})};
+map.on('click',e=>{if(!setting)return;S.home={lat:e.latlng.lat,lon:e.latlng.lng};setHome(false);render()});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(setting)setHome(false);else if(view==='detail'){sel=null;view=backTo;render()}}});
+let lastZ=map.getZoom();
+map.on('moveend',()=>{const z=map.getZoom();if((z>=16)!==(lastZ>=16))drawPins();else queueCount();lastZ=z;renderTop();if(view==='list')renderList();else if(view==='plan')renderPlan();queueLoad();queueCells()});
+addEventListener('hashchange',()=>{if(!/#p=/.test(location.hash))return;readHash()});
+
+/* install as an app */
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#install').hidden=false});
+$('#install').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice.catch(()=>{});deferred=null;$('#install').hidden=true};
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+render();readHash();loadWeather();snapFeatured();queueLoad();if(S.rad)radarOn();
+}
+</script>
+</body>
+</html>
